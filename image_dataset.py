@@ -11,6 +11,7 @@ class RobotDataset(Dataset):
         self.image_folder = image_folder
         self.df = pd.read_excel(excel_file)
         self.transform = transform
+        self.labels = self.df['likability'].values
 
     def __len__(self):
         return len(self.df)
@@ -18,8 +19,7 @@ class RobotDataset(Dataset):
     def __getitem__(self, idx):
         # Obtain image names and labels from Excel file
         image_name = self.df.iloc[idx]['picture_name']
-        label = self.df.iloc[idx]['likability']
-        label = torch.tensor(label, dtype=torch.float32)
+        label = torch.tensor(self.labels[idx], dtype=torch.float32)
         # Build the image path adding the ".jpg" extension
         image_path = os.path.join(self.image_folder, f'{image_name}.jpg')
         # Load image
@@ -46,7 +46,7 @@ class TestImageDataset(Dataset):
         return image, image_name
 
 
-def split_data(image_folder, excel_file, train_size, img_size, augmentation):
+def split_data(image_folder, excel_file, validation_size, test_size, img_size, augmentation):
     if augmentation == 'Y':
         train_transform = transforms.Compose([
             transforms.Resize((img_size, img_size)),
@@ -68,20 +68,26 @@ def split_data(image_folder, excel_file, train_size, img_size, augmentation):
     ])
     train_dataset = RobotDataset(image_folder, excel_file, train_transform)
     test_dataset = RobotDataset(image_folder, excel_file, test_transform)
+    dataset_size = len(train_dataset)
+    train_size = dataset_size - test_size - validation_size
     generator = torch.Generator().manual_seed(66)
-    indices = torch.randperm(len(train_dataset), generator=generator).tolist()
+    indices = torch.randperm(dataset_size, generator=generator).tolist()
     train_indices = indices[:train_size]
-    test_indices = indices[train_size:]
+    validation_indices = indices[train_size:train_size + validation_size]
+    test_indices = indices[train_size + validation_size:]
     train_dataset = Subset(train_dataset, train_indices)
+    validation_dataset = Subset(test_dataset, validation_indices)
     test_dataset = Subset(test_dataset, test_indices)
-    return train_dataset, test_dataset
+    return train_dataset, validation_dataset, test_dataset
 
-def save_split(base_dir, train_dataset, test_dataset, augmentation):
+def save_split(base_dir, train_dataset, validation_dataset, test_dataset, augmentation):
     torch.save(train_dataset, f'{base_dir}/train_dataset_aug{augmentation}.pt')
+    torch.save(validation_dataset, f'{base_dir}/validation_dataset.pt')
     torch.save(test_dataset, f'{base_dir}/test_dataset.pt')
     return
 
 def load_split(base_dir, augmentation):
     train_dataset = torch.load(f'{base_dir}/train_dataset_aug{augmentation}.pt', weights_only=False)
+    validation_dataset = torch.load(f'{base_dir}/validation_dataset.pt', weights_only=False)
     test_dataset = torch.load(f'{base_dir}/test_dataset.pt', weights_only=False)
-    return train_dataset, test_dataset
+    return train_dataset, validation_dataset, test_dataset

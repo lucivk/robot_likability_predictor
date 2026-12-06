@@ -2,12 +2,12 @@ from torch import optim
 from torch import nn
 import torch
 
-def train_model(model, train_loader, test_loader, num_epochs, learning_rate, augmentation, device):
+def train_model(model, train_loader, validation_loader, num_epochs, learning_rate, augmentation, device):
     criterion = nn.MSELoss()
     optimizer = optim.Adam(model.parameters(), lr=learning_rate)
-    best_test_loss = float('inf')
+    best_val_loss = float('inf')
     train_losses = []
-    test_losses = []
+    val_losses = []
     epochs = []
     patience = 5
     epochs_without_improvement = 0
@@ -35,11 +35,11 @@ def train_model(model, train_loader, test_loader, num_epochs, learning_rate, aug
         epochs.append(epoch + 1)
         train_losses.append(train_loss)
         # Evaluate model for early stopping
-        test_loss, _, _ = evaluate_model(model, test_loader, device)
-        test_losses.append(test_loss)
+        val_loss, _, _ = evaluate_model(model, validation_loader, device)
+        val_losses.append(val_loss)
         # Save the best model
-        if test_loss < best_test_loss:
-            best_test_loss = test_loss
+        if val_loss < best_val_loss:
+            best_val_loss = val_loss
             model.save('Models', learning_rate, augmentation)
             epochs_without_improvement = 0
         else:
@@ -47,8 +47,8 @@ def train_model(model, train_loader, test_loader, num_epochs, learning_rate, aug
         # Early stopping
         if epochs_without_improvement >= patience:
             break
-    print(f"Training finished. Best loss: {best_test_loss:.2f}")
-    return best_test_loss, epochs, train_losses, test_losses
+    print(f"Training finished. Best validation loss: {best_val_loss:.2f}")
+    return best_val_loss, epochs, train_losses, val_losses
 
 def evaluate_model(model, test_loader, device):
     criterion = nn.MSELoss()

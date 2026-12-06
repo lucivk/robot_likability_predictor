@@ -7,12 +7,12 @@ from trainer import train_model, evaluate_model, test_model_no_labels
 from export_results import plot_losses, export_excel, export_excel_test
 import torch
 
-def training(model, train_dataset, test_dataset, batch_size, num_epochs, learning_rate, augmentation, device):
+def training(model, train_dataset, validation_dataset, batch_size, num_epochs, learning_rate, augmentation, device):
     train_loader = DataLoader(train_dataset, batch_size, shuffle=True)
-    test_loader = DataLoader(test_dataset, batch_size, shuffle=False)
-    test_loss, epochs, train_losses, test_losses = train_model(model, train_loader,
-        test_loader, num_epochs, learning_rate, augmentation, device)
-    return test_loss, epochs, train_losses, test_losses
+    validation_loader = DataLoader(validation_dataset, batch_size, shuffle=False)
+    val_loss, epochs, train_losses, val_losses = train_model(model, train_loader, validation_loader,
+        num_epochs, learning_rate, augmentation, device)
+    return val_loss, epochs, train_losses, val_losses
 
 def testing_no_labels(model, data_dir, batch_size, img_size, device):
     transform = transforms.Compose([
@@ -36,6 +36,8 @@ def parse_args():
 def main():
     args = parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    test_size = 12
+    validation_size = 12
     img_size = 224
     batch_size = 16
     learning_rate = 0.001 # 0.001 SimpleNet, 0.01 EfficientNet, 0.001 DenseNet
@@ -53,26 +55,28 @@ def main():
 
     if args.mode == 'train':
         if args.split == 'new':
-            train_dataset, test_dataset = split_data('Robot_images',
-           'data_Uncanny_Valley.xlsx', 60, img_size, args.aug)
-            save_split('Train_test_dataset', train_dataset, test_dataset, args.aug)
+            train_dataset, validation_dataset, test_dataset = split_data('Robot_images',
+           'data_Uncanny_Valley.xlsx', validation_size, test_size, img_size, args.aug)
+            save_split('Dataset', train_dataset, validation_dataset, test_dataset, args.aug)
         elif args.split == 'load':
-            train_dataset, test_dataset = load_split('Train_test_dataset', args.aug)
+            train_dataset, validation_dataset, test_dataset = load_split('Dataset', args.aug)
         else:
             raise Exception('Must specify a split in train mode')
-        test_loss, epochs, train_losses, test_losses = training(model, train_dataset, test_dataset,
+        val_loss, epochs, train_losses, val_losses = training(model, train_dataset, validation_dataset,
             batch_size, num_epochs, learning_rate, args.aug, device)
-        plot_losses(name, epochs, train_losses, test_losses, learning_rate, args.aug, 'Results/Plots')
+        plot_losses(name, epochs, train_losses, val_losses, learning_rate, args.aug, 'Results/Plots')
     else:
         model.load('Models', learning_rate, args.aug)
         if args.split == 'new':
             raise Exception('Cannot split in test mode')
         elif args.split == 'load':
-            _, test_dataset = load_split('Train_test_dataset', args.aug)
+            train_dataset,_, test_dataset = load_split('Dataset', args.aug)
+            train_labels = train_dataset.dataset.labels[train_dataset.indices]
+            baseline = torch.tensor(train_labels).float().mean()
             test_loader = DataLoader(test_dataset, batch_size, shuffle=False)
             test_loss, targets, predictions = evaluate_model(model, test_loader, device)
             print(f'Targets: {targets}, Predictions: {predictions}')
-            export_excel(name, learning_rate, args.aug, test_loss, targets, predictions, 'Results/Tables')
+            export_excel(name, learning_rate, args.aug, test_loss, targets, predictions, baseline, 'Results/Tables')
         else:
             predictions = testing_no_labels(model, 'Test_images', batch_size, img_size, device)
             export_excel_test(name, predictions, 'Results/Tables')
