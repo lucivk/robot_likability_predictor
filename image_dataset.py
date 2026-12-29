@@ -45,8 +45,12 @@ class TestImageDataset(Dataset):
             image = self.transform(image)
         return image, image_name
 
+def generate_indices(size, seed):
+    generator = torch.Generator().manual_seed(seed)
+    indices = torch.randperm(size, generator=generator).tolist()
+    return indices
 
-def split_data(image_folder, excel_file, validation_size, test_size, img_size, augmentation):
+def split_data(image_folder, excel_file, validation_size, test_size, img_size, augmentation, seed):
     if augmentation == 'Y':
         train_transform = transforms.Compose([
             transforms.Resize((img_size, img_size)),
@@ -70,8 +74,7 @@ def split_data(image_folder, excel_file, validation_size, test_size, img_size, a
     test_dataset = RobotDataset(image_folder, excel_file, test_transform)
     dataset_size = len(train_dataset)
     train_size = dataset_size - test_size - validation_size
-    generator = torch.Generator().manual_seed(66)
-    indices = torch.randperm(dataset_size, generator=generator).tolist()
+    indices = generate_indices(dataset_size, seed)
     train_indices = indices[:train_size]
     validation_indices = indices[train_size:train_size + validation_size]
     test_indices = indices[train_size + validation_size:]
@@ -91,3 +94,49 @@ def load_split(base_dir, augmentation):
     validation_dataset = torch.load(f'{base_dir}/validation_dataset.pt', weights_only=False)
     test_dataset = torch.load(f'{base_dir}/test_dataset.pt', weights_only=False)
     return train_dataset, validation_dataset, test_dataset
+
+def split_data_cv(image_folder, excel_file, test_size, img_size, seed):
+    train_transform = transforms.Compose([
+        transforms.Resize((img_size, img_size)),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+    train_dataset = RobotDataset(image_folder, excel_file, train_transform)
+    dataset_size = len(train_dataset)
+    train_size = dataset_size - test_size
+    indices = generate_indices(dataset_size, seed)
+    train_indices = indices[:train_size]
+    train_dataset = Subset(train_dataset, train_indices)
+    return train_dataset
+
+def split_data_cv_aug(image_folder, excel_file, test_size, img_size, seed):
+    train_transform_aug = transforms.Compose([
+        transforms.Resize((img_size, img_size)),
+        transforms.RandomHorizontalFlip(p=0.5),
+        transforms.RandomRotation(degrees=5),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+    train_transform = transforms.Compose([
+        transforms.Resize((img_size, img_size)),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+    train_dataset_aug = RobotDataset(image_folder, excel_file, train_transform_aug)
+    train_dataset = RobotDataset(image_folder, excel_file, train_transform)
+    dataset_size = len(train_dataset)
+    train_size = dataset_size - test_size
+    indices = generate_indices(dataset_size, seed)
+    train_indices = indices[:train_size]
+    train_dataset_aug = Subset(train_dataset_aug, train_indices)
+    train_dataset = Subset(train_dataset, train_indices)
+    return train_dataset_aug, train_dataset
+
+def dataset_no_labels(data_dir, img_size):
+    transform = transforms.Compose([
+        transforms.Resize((img_size, img_size)),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+    ])
+    test_dataset = TestImageDataset(data_dir, transform=transform)
+    return test_dataset

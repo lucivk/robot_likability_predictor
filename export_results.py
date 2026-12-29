@@ -37,7 +37,20 @@ def export_excel(model_name, learning_rate, augmentation, test_loss, targets, pr
     print(f'Excel file saved in {base_dir}')
     return
 
+def export_excel_cv(model_name, augmentation, fold_val_losses, base_dir):
+    mean = np.mean(fold_val_losses)
+    std = np.std(fold_val_losses)
+    print(f'Model: {model_name}, mean validation loss: {mean:.2f}, std validation loss: {std:.2f}')
+    df = pd.DataFrame({'Model': [model_name],
+                       'Augmentation': [augmentation],
+                       'Mean': [mean],
+                       'Std': [std]})
+    df.to_excel(f'{base_dir}/{model_name}_aug{augmentation}_cv_results.xlsx', index=False)
+    print(f'Excel file saved in {base_dir}')
+    return
+
 def export_excel_test(model_name, predictions, base_dir):
     df = pd.DataFrame(list(predictions.items()), columns=['Image', 'Prediction'])
     df.to_excel(f'{base_dir}/{model_name}_test_no_labels.xlsx', index=False)
+    print(f'Excel file saved in {base_dir}')
     return

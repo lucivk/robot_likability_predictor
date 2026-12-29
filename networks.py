@@ -10,8 +10,6 @@ class BaseNetwork(nn.Module):
     def load(self, base_dir, learning_rate, augmentation):
         name = self.__class__.__name__
         self.load_state_dict(torch.load(f'{base_dir}/{name}_lr{learning_rate}_aug{augmentation}.pth'))
-    def get_name(self):
-        return self.__class__.__name__
 
 class SimpleNet(BaseNetwork):
     def __init__(self, in_channels):
@@ -58,3 +56,14 @@ class DenseNet(BaseNetwork):
 
     def forward(self, x):
         return self.model(x)
+
+def select_network(model_name, device):
+    if model_name == 'SimpleNet':
+        model = SimpleNet(in_channels=3).to(device)
+    elif model_name == 'EfficientNet':
+        model = EfficientNet().to(device)
+    elif model_name == 'DenseNet':
+        model = DenseNet().to(device)
+    else:
+        raise Exception('Must insert a valid model')
+    return model
